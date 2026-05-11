@@ -25,64 +25,74 @@
     <script>
         // Guardar las referencias de Node.js
         const nodeRequire = require;
-    </script>
-    <script src="./node_modules/monaco-editor/min/vs/loader.js"></script>
-    <script>
-        const amdRequire = require;
+        const path = nodeRequire('path');
         const { ipcRenderer } = nodeRequire('electron');
-        const output = document.getElementById('output');
-        let timeoutId;
-        let editor;
+        
+        // Construir la ruta absoluta usando __dirname para que funcione dentro de un .asar
+        const monacoBase = path.join(__dirname, 'node_modules', 'monaco-editor', 'min').replace(/\\/g, '/');
+        const loaderScriptPath = `file:///${monacoBase}/vs/loader.js`;
 
-        amdRequire.config({
-            baseUrl: "./node_modules/monaco-editor/min"
-        });
+        // Cargar el script loader.js de forma dinámica con ruta absoluta
+        const script = document.createElement('script');
+        script.src = loaderScriptPath;
+        document.head.appendChild(script);
 
-        // Configuración para que Monaco funcione correctamente en Electron
-        self.module = undefined;
+        script.onload = () => {
+            const amdRequire = window.require;
+            const output = document.getElementById('output');
+            let timeoutId;
+            let editor;
 
-        amdRequire(['vs/editor/editor.main'], function() {
-            editor = monaco.editor.create(document.getElementById('editor-container'), {
-                value: "",
-                language: 'javascript',
-                theme: 'vs-dark',
-                automaticLayout: true,
-                minimap: { enabled: false },
-                fontSize: 15,
-                fontFamily: "'Consolas', 'Courier New', monospace",
-                wordWrap: "on",
-                suggestOnTriggerCharacters: true
+            amdRequire.config({
+                baseUrl: `file:///${monacoBase}`
             });
 
-            function runCode() {
-                if (!editor) return;
-                clearTimeout(timeoutId);
-                timeoutId = setTimeout(() => {
-                    const code = editor.getValue();
-                    ipcRenderer.invoke('run-code', code).then(result => {
-                        output.innerHTML = result;
-                    });
-                    ipcRenderer.invoke('save-code', code).catch(err => console.error("Error al guardar código:", err));
-                }, 300);
-            }
+            // Configuración para que Monaco funcione correctamente en Electron
+            self.module = undefined;
 
-            editor.onDidChangeModelContent(() => {
-                runCode();
-            });
+            amdRequire(['vs/editor/editor.main'], function() {
+                editor = monaco.editor.create(document.getElementById('editor-container'), {
+                    value: "",
+                    language: 'javascript',
+                    theme: 'vs-dark',
+                    automaticLayout: true,
+                    minimap: { enabled: false },
+                    fontSize: 15,
+                    fontFamily: "'Consolas', 'Courier New', monospace",
+                    wordWrap: "on",
+                    suggestOnTriggerCharacters: true
+                });
 
-            // Cargar código guardado y ejecutar
-            ipcRenderer.invoke('load-code').then(savedCode => {
-                if (savedCode) {
-                    editor.setValue(savedCode);
-                } else {
-                    editor.setValue("// Escribe tu código JavaScript aquí...\\n// Se ejecutará automáticamente\\n\\nconsole.log('Hola Mundo');");
+                function runCode() {
+                    if (!editor) return;
+                    clearTimeout(timeoutId);
+                    timeoutId = setTimeout(() => {
+                        const code = editor.getValue();
+                        ipcRenderer.invoke('run-code', code).then(result => {
+                            output.innerHTML = result;
+                        });
+                        ipcRenderer.invoke('save-code', code).catch(err => console.error("Error al guardar código:", err));
+                    }, 300);
                 }
-                runCode();
-            }).catch(err => {
-                console.error("Error al cargar código:", err);
-                runCode();
+
+                editor.onDidChangeModelContent(() => {
+                    runCode();
+                });
+
+                // Cargar código guardado y ejecutar
+                ipcRenderer.invoke('load-code').then(savedCode => {
+                    if (savedCode) {
+                        editor.setValue(savedCode);
+                    } else {
+                        editor.setValue("// Escribe tu código JavaScript aquí...\\n// Se ejecutará automáticamente\\n\\nconsole.log('Hola Mundo');");
+                    }
+                    runCode();
+                }).catch(err => {
+                    console.error("Error al cargar código:", err);
+                    runCode();
+                });
             });
-        });
+        };
     </script>
 </body>
 </html>
